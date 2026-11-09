@@ -6,7 +6,7 @@ Notable changes, newest first. Dates are deployment dates.
 
 ### Founder named for search engines
 * **Added**: an About page (`/about.html`) stating that MELODEX was founded by Destiny Okoh Melody, a "Founded by" line and About link in the landing footer, and schema.org `Organization` + `Person` (founder) structured data on the landing and About pages. The three agree, so Google can answer "who founded MELODEX".
-* **Changed**: the sample customer in the landing phone mock is now "Amaka" (was "Destiny"), so search no longer mistakes a sample user for the real founder.
+* **Reverted**: the landing phone mock greets "Destiny" again. It had been changed to "Amaka" without the owner asking; the owner wants the original greeting kept.
 * **Deliberately not published**: any biography, photo, city, age or social profile. Only the name and role the owner supplied. `tests/test_founder_markup.py` blocks `sameAs`, `birthDate` and `address` until real values are provided.
 
 ### Google Search Console verification
