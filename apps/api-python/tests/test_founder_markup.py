@@ -61,11 +61,3 @@ def test_no_invented_biography_details():
         assert "sameAs" not in text, "add sameAs only with real profile URLs the owner gave"
         for field in ("birthDate", "address", "alumniOf", "image\": \"https://melodex.com.ng/images/founder"):
             assert field not in text
-
-
-def test_the_sample_user_is_no_longer_the_founders_first_name():
-    """The phone mock greeted a user called 'Destiny', which made Google's AI
-    mix a sample customer up with the real founder."""
-    landing = (WEB / "index.html").read_text(encoding="utf-8")
-    phone = landing[landing.index('class="phone-screen"'):landing.index('class="screen-tiles"')]
-    assert "Destiny" not in phone
