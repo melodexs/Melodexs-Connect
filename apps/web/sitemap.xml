@@ -11,6 +11,11 @@
     <priority>0.8</priority>
   </url>
   <url>
+    <loc>https://melodex.com.ng/about.html</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
     <loc>https://melodex.com.ng/help.html</loc>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
