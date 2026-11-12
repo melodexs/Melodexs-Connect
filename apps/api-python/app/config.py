@@ -202,3 +202,9 @@ if PRODUCTION_MODE:
     if missing:
         raise RuntimeError("Missing or invalid production configuration: " + ", ".join(missing))
 
+
+# Smallest airtime top-up the supplier reliably accepts. WiseSub answered HTTP
+# 422 for a 50 naira Glo order (Nov 10 2026) while 100 naira orders succeeded on
+# every network, so customers are stopped before any money moves.
+MIN_AIRTIME_NAIRA = 100
+MAX_AIRTIME_NAIRA = 50000
