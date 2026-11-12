@@ -48,9 +48,9 @@ def _digest(email: str) -> str:
     return hmac.new(secret, str(email).strip().lower().encode(), hashlib.sha256).hexdigest()[:32]
 
 
-def _keys(email: str) -> tuple[str, str, str]:
+def _keys(email: str, family: str = "acct") -> tuple[str, str, str]:
     h = _digest(email)
-    return f"acct:fail:{h}", f"acct:lock:{h}", f"acct:strike:{h}"
+    return f"{family}:fail:{h}", f"{family}:lock:{h}", f"{family}:strike:{h}"
 
 
 def _row(db, key):
@@ -65,25 +65,25 @@ def _put(db, key, window_start, count):
     """, {"k": key, "w": int(window_start), "c": int(count)})
 
 
-def seconds_locked(db, email: str, now: int | None = None) -> int:
+def seconds_locked(db, email: str, now: int | None = None, family: str = "acct") -> int:
     """Seconds left on an active lock for this account, or 0 when not locked.
 
     The lock row stores the unlock time in ``window_start`` so it can be read
     with one indexed lookup.
     """
     now = int(now if now is not None else time.time())
-    _, lock_key, _ = _keys(email)
+    _, lock_key, _ = _keys(email, family)
     row = _row(db, lock_key)
     if row is None:
         return 0
     return max(0, int(row[0]) - now)
 
 
-def record_failure(db, email: str, now: int | None = None) -> int:
+def record_failure(db, email: str, now: int | None = None, family: str = "acct") -> int:
     """Count one wrong password. Returns the lock length in seconds if this
     failure tripped the lock, otherwise 0."""
     now = int(now if now is not None else time.time())
-    fail_key, lock_key, strike_key = _keys(email)
+    fail_key, lock_key, strike_key = _keys(email, family)
 
     row = _row(db, fail_key)
     if row is None or int(row[0]) <= now - FAIL_WINDOW:
@@ -104,17 +104,17 @@ def record_failure(db, email: str, now: int | None = None) -> int:
     return locked_for
 
 
-def clear_failures(db, email: str) -> None:
+def clear_failures(db, email: str, family: str = "acct") -> None:
     """A correct password resets the wrong-password counter. Strikes stay so
     an account that keeps getting locked still escalates."""
-    fail_key, lock_key, _ = _keys(email)
+    fail_key, lock_key, _ = _keys(email, family)
     q(db, "DELETE FROM api_rate_limits WHERE rate_key IN (:a,:b)", {"a": fail_key, "b": lock_key})
     db.commit()
 
 
-def clear_all(db, email: str) -> None:
+def clear_all(db, email: str, family: str = "acct") -> None:
     """Remove every lockout record for this account, strikes included. Used
     after a successful password reset, which proves control of the inbox."""
-    fail_key, lock_key, strike_key = _keys(email)
+    fail_key, lock_key, strike_key = _keys(email, family)
     q(db, "DELETE FROM api_rate_limits WHERE rate_key IN (:a,:b,:c)", {"a": fail_key, "b": lock_key, "c": strike_key})
     db.commit()

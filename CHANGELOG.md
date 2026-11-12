@@ -4,6 +4,11 @@ Notable changes, newest first. Dates are deployment dates.
 
 ## November 2026
 
+### Purchase PIN lockout
+* **Added**: 5 wrong purchase PINs within 15 minutes lock PIN entry for the account (15 min, then 1 h, then 24 h). The correct PIN is refused while locked, nothing is debited, and signing in still works. All five PIN checks share one gate (`pin_lockout.check_pin`); a test fails the build if a PIN is ever compared without it.
+* **Why it matters**: a four-digit PIN has only 10,000 possibilities and was guarded only by the per-IP limit.
+* **No schema change**: reuses `api_rate_limits` under a `pin:*` key family. A successful password reset clears it.
+
 ### Account lockout on login
 * **Added**: per-account lockout for `/api/login`, working together with the existing per-IP rate limit. 5 wrong passwords inside 15 minutes lock that account (not just that address) for 15 minutes, then 1 hour, then 24 hours for repeat lockouts. The IP limit still stops one address hammering the endpoint; lockout stops many addresses attacking one account.
 * **Abuse-resistant by design**: unknown emails lock exactly like real ones (no account discovery), the lock is checked before bcrypt (no CPU burn), a correct password is refused while locked, a successful login or a password reset clears it, and the lock response is a generic 429 with `Retry-After`.
