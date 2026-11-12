@@ -34,3 +34,18 @@ def test_the_message_can_be_customised_for_the_change_pin_flow():
     with pytest.raises(HTTPException) as e:
         pin_lockout.check_pin(103, "0000", HASH, wrong_message="Current Purchase PIN is incorrect")
     assert e.value.detail == "Current Purchase PIN is incorrect"
+
+
+def test_each_wrong_pin_adds_exactly_one_failure():
+    for _ in range(3):
+        with pytest.raises(HTTPException):
+            pin_lockout.check_pin(104, "0000", HASH)
+    assert _rows("pin:fail")[0][1] == 3
+
+
+def test_users_are_counted_separately():
+    with pytest.raises(HTTPException):
+        pin_lockout.check_pin(105, "0000", HASH)
+    with pytest.raises(HTTPException):
+        pin_lockout.check_pin(106, "0000", HASH)
+    assert [c for _, c in _rows("pin:fail")] == [1, 1]
