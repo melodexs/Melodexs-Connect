@@ -174,12 +174,12 @@ def test_wisesub_error_response_stays_pending_until_outcome_is_verified(monkeypa
         client.post("/api/purchase-pin/set", json={"pin": "1234"})
         with db_session() as db:
             q(db, "UPDATE users SET balance=200 WHERE id=:id", {"id": user_id})
-        response = client.post("/api/purchase-airtime", json={"network": "MTN", "phone": "08012345678", "amount": 50, "pin": "1234"})
+        response = client.post("/api/purchase-airtime", json={"network": "MTN", "phone": "08012345678", "amount": 100, "pin": "1234"})
         assert response.status_code == 202
         with db_session() as db:
             balance = float(q(db, "SELECT balance FROM users WHERE id=:id", {"id": user_id}).scalar())
             status = q(db, "SELECT status FROM transactions WHERE user_id=:id ORDER BY id DESC", {"id": user_id}).scalar()
-        assert balance == 150
+        assert balance == 100   # 200 start minus the 100 airtime debit
         assert status == "pending"
 
 
@@ -195,13 +195,13 @@ def test_wisesub_timeout_keeps_debit_pending_and_blocks_retry_message(monkeypatc
         client.post("/api/purchase-pin/set", json={"pin": "1234"})
         with db_session() as db:
             q(db, "UPDATE users SET balance=200 WHERE id=:id", {"id": user_id})
-        response = client.post("/api/purchase-airtime", json={"network": "Airtel", "phone": "08012345678", "amount": 50, "pin": "1234"})
+        response = client.post("/api/purchase-airtime", json={"network": "Airtel", "phone": "08012345678", "amount": 100, "pin": "1234"})
         assert response.status_code == 202
         assert "do not retry" in response.json()["message"].lower()
         with db_session() as db:
             balance = float(q(db, "SELECT balance FROM users WHERE id=:id", {"id": user_id}).scalar())
             status = q(db, "SELECT status FROM transactions WHERE user_id=:id ORDER BY id DESC", {"id": user_id}).scalar()
-        assert balance == 150
+        assert balance == 100   # 200 start minus the 100 airtime debit
         assert status == "pending"
 
 
