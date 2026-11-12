@@ -33,7 +33,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install the PostgreSQL 18 client (must be >= the server: Neon runs 18)
+      # The client must be at least as new as the server: Neon runs PostgreSQL 18.
+      - name: Install the PostgreSQL 18 client
         run: |
           sudo install -d /usr/share/postgresql-common/pgdg
           sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
