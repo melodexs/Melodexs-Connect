@@ -26,6 +26,10 @@ apps/web  (static site, CDN)      apps/api-python  (FastAPI on Render, Oregon)
 * One FastAPI app. Every customer route is authenticated by a session: a signed
   cookie plus, for browsers that block third-party cookies, the same signed
   value as an `Authorization: Bearer` token.
+* Every purchase-PIN check goes through one gate, `app/pin_lockout.py`
+  (`check_pin`), which counts failures in its own database session so the count
+  survives the purchase transaction's rollback. A test fails the build if any
+  code compares a PIN directly.
 * Money paths follow one shape: verify the purchase PIN, guard against
   duplicates, revalidate the price against the live catalogue, debit atomically,
   then fulfil. Supplier failures that are not provably "never happened" leave the
