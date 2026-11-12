@@ -27,3 +27,31 @@ def test_key_families_never_collide():
 def test_raw_identifier_never_appears_in_a_key():
     keys = lo._keys("secret.person@example.com")
     assert not any("secret" in k or "example" in k for k in keys)
+
+
+def test_a_lock_row_stores_the_unlock_time():
+    with db_session() as db:
+        locked_for = 0
+        for _ in range(lo.MAX_FAILURES):
+            locked_for = lo.record_failure(db, "unit@example.com", now=10_000)
+        assert locked_for == lo.LOCK_STEPS[0]
+        assert lo.seconds_locked(db, "unit@example.com", now=10_000) == lo.LOCK_STEPS[0]
+        assert lo.seconds_locked(db, "unit@example.com", now=10_000 + lo.LOCK_STEPS[0] - 1) == 1
+        assert lo.seconds_locked(db, "unit@example.com", now=10_000 + lo.LOCK_STEPS[0]) == 0
+
+
+def test_fewer_than_the_limit_never_locks():
+    with db_session() as db:
+        for _ in range(lo.MAX_FAILURES - 1):
+            assert lo.record_failure(db, "few@example.com", now=5_000) == 0
+        assert lo.seconds_locked(db, "few@example.com", now=5_000) == 0
+
+
+def test_failures_outside_the_window_start_a_fresh_count():
+    with db_session() as db:
+        for _ in range(lo.MAX_FAILURES - 1):
+            lo.record_failure(db, "old@example.com", now=1_000)
+        # the next failure arrives after the window: it is failure number 1 again
+        assert lo.record_failure(db, "old@example.com", now=1_000 + lo.FAIL_WINDOW + 1) == 0
+        row = q(db, "SELECT request_count FROM api_rate_limits WHERE rate_key=:k", {"k": lo._keys("old@example.com")[0]}).scalar()
+        assert row == 1
