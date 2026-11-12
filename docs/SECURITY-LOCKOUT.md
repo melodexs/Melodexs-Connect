@@ -66,4 +66,3 @@ with no blocking or deadlock.
 * By hand, only on the customer's request: delete their `pin:*` rows from
   `api_rate_limits`. The keys are hashed, so find them by recomputing the digest for
   `user:<id>` with the app's session secret; there is no plain-text lookup by design.
-
