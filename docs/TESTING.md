@@ -28,6 +28,10 @@ pollutes later runs with leftover rate limits and sessions.
 | Page metadata: descriptions, `noindex` on everything not in the sitemap | `test_page_metadata.py` |
 | Form accessibility: every input nameable, password fields declare autocomplete | `test_form_accessibility.py` |
 | Error envelope, security helpers, rate limits, package matching, supplier comparison | `test_error_envelope.py`, `test_security_helpers.py`, `test_rate_limit_contract.py`, `test_package_units.py`, `test_package_family_and_keys.py`, `test_comparison_group.py` |
+| Sign-in and purchase-PIN lockout, end to end | `test_account_lockout.py`, `test_pin_lockout.py` |
+| Lockout engine and PIN gate in isolation | `test_lockout_engine_units.py`, `test_pin_gate_units.py` |
+| Shared error handler keeps `Retry-After` | `test_error_handler_headers.py` |
+| Airtime minimum identical in API, page and rule | `test_airtime_minimum.py` |
 
 ## Browser modules run under Node
 
