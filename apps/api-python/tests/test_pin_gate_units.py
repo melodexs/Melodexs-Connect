@@ -49,3 +49,36 @@ def test_users_are_counted_separately():
     with pytest.raises(HTTPException):
         pin_lockout.check_pin(106, "0000", HASH)
     assert [c for _, c in _rows("pin:fail")] == [1, 1]
+
+
+def test_the_lock_message_and_retry_after_on_the_fifth_miss():
+    for _ in range(4):
+        with pytest.raises(HTTPException):
+            pin_lockout.check_pin(107, "0000", HASH)
+    with pytest.raises(HTTPException) as e:
+        pin_lockout.check_pin(107, "0000", HASH)
+    assert e.value.status_code == 429 and e.value.detail == pin_lockout.LOCKED_MESSAGE
+    assert e.value.headers["Retry-After"] == str(15 * 60)
+
+
+def test_while_locked_the_pin_is_not_even_compared(monkeypatch):
+    for _ in range(5):
+        with pytest.raises(HTTPException):
+            pin_lockout.check_pin(108, "0000", HASH)
+    def boom(*a, **k):
+        raise AssertionError("compared a PIN while locked")
+    monkeypatch.setattr(pin_lockout, "password_check", boom)
+    with pytest.raises(HTTPException) as e:
+        pin_lockout.check_pin(108, "4821", HASH)
+    assert e.value.status_code == 429
+
+
+def test_clear_pin_lock_removes_failures_locks_and_strikes():
+    for _ in range(5):
+        with pytest.raises(HTTPException):
+            pin_lockout.check_pin(109, "0000", HASH)
+    assert _rows("pin:")
+    with db_session() as db:
+        pin_lockout.clear_pin_lock(db, 109)
+    assert _rows("pin:") == []
+    pin_lockout.check_pin(109, "4821", HASH)
