@@ -86,3 +86,14 @@ def test_guessing_through_a_biller_locks_airtime_and_verify(client, isquare_enab
     assert client.post("/api/purchase-pin/verify", json={"pin": "1234"}).status_code == 429
     airtime = client.post("/api/purchase-airtime", json={"network": "MTN", "phone": "08031234567", "amount": 100, "pin": "1234"})
     assert airtime.status_code == 429
+
+
+def test_a_correct_biller_purchase_still_works_and_clears_failures(client, isquare_enabled, monkeypatch):
+    uid = _setup(client, monkeypatch)
+    for pin in _wrong(3):
+        assert client.post("/api/purchase-electricity", json={**ELECTRICITY, "pin": pin, "requestId": f"c{pin}"}).status_code == 401
+    ok = client.post("/api/purchase-electricity", json={**ELECTRICITY, "pin": "1234", "requestId": "good"})
+    assert ok.status_code == 202
+    assert _balance(uid) == 45000
+    with db_session() as db:
+        assert q(db, "SELECT COUNT(*) FROM api_rate_limits WHERE rate_key LIKE 'pin:fail:%'").scalar() == 0
