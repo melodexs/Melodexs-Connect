@@ -80,3 +80,22 @@ def test_strikes_are_forgotten_after_the_memory_window():
         for _ in range(lo.MAX_FAILURES):
             got = lo.record_failure(db, "mem@example.com", now=later)
         assert got == lo.LOCK_STEPS[0]           # first-offence length again
+
+
+def test_clear_failures_keeps_strikes_but_clear_all_removes_them():
+    with db_session() as db:
+        for _ in range(lo.MAX_FAILURES):
+            lo.record_failure(db, "clr@example.com", now=2_000)
+        strike = lo._keys("clr@example.com")[2]
+        lo.clear_failures(db, "clr@example.com")
+        assert q(db, "SELECT COUNT(*) FROM api_rate_limits WHERE rate_key=:k", {"k": strike}).scalar() == 1
+        lo.clear_all(db, "clr@example.com")
+        assert q(db, "SELECT COUNT(*) FROM api_rate_limits WHERE rate_key=:k", {"k": strike}).scalar() == 0
+
+
+def test_the_upsert_overwrites_instead_of_duplicating():
+    with db_session() as db:
+        lo._put(db, "unit:key", 1, 1)
+        lo._put(db, "unit:key", 2, 9)
+        rows = q(db, "SELECT window_start, request_count FROM api_rate_limits WHERE rate_key='unit:key'").all()
+        assert [tuple(r) for r in rows] == [(2, 9)]
