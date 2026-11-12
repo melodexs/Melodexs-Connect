@@ -4,6 +4,13 @@ Notable changes, newest first. Dates are deployment dates.
 
 ## November 2026
 
+### Account lockout on login
+* **Added**: per-account lockout for `/api/login`, working together with the existing per-IP rate limit. 5 wrong passwords inside 15 minutes lock that account (not just that address) for 15 minutes, then 1 hour, then 24 hours for repeat lockouts. The IP limit still stops one address hammering the endpoint; lockout stops many addresses attacking one account.
+* **Abuse-resistant by design**: unknown emails lock exactly like real ones (no account discovery), the lock is checked before bcrypt (no CPU burn), a correct password is refused while locked, a successful login or a password reset clears it, and the lock response is a generic 429 with `Retry-After`.
+* **No migration**: state lives in the existing `api_rate_limits` table under `acct:*` keys (hashed email), which production and the schema guard already have.
+* **Fixed**: the shared HTTP error handler dropped headers an error carried, so no 429 ever sent `Retry-After`. It now passes them through.
+* **Not changed on purpose**: `/api/forgot-password` and `/api/reset-password` (locking them would let anyone block a victim's recovery; reset tokens are 256-bit). The 4-digit purchase PIN is still guarded by the IP limit only. See docs/SECURITY-LOCKOUT.md.
+
 ### Founder named for search engines
 * **Added**: an About page (`/about.html`) stating that MELODEX was founded by Destiny Okoh Melody, a "Founded by" line and About link in the landing footer, and schema.org `Organization` + `Person` (founder) structured data on the landing and About pages. The three agree, so Google can answer "who founded MELODEX".
 * **Reverted**: the landing phone mock greets "Destiny" again. It had been changed to "Amaka" without the owner asking; the owner wants the original greeting kept.

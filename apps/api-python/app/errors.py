@@ -7,7 +7,10 @@ async def http_error_handler(request: Request, exc):
     detail = getattr(exc, "detail", "Request failed")
     if isinstance(detail, list):
         detail = "Invalid request data"
-    return JSONResponse({"success": False, "message": str(detail)}, status_code=exc.status_code)
+    # Keep headers an error carries (e.g. Retry-After on a 429); building a new
+    # response here used to drop them silently.
+    headers = getattr(exc, "headers", None) or None
+    return JSONResponse({"success": False, "message": str(detail)}, status_code=exc.status_code, headers=headers)
 
 
 async def validation_error_handler(request: Request, exc: RequestValidationError):

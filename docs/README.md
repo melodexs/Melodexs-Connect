@@ -12,6 +12,7 @@ Start here. Everything below describes the system as it is deployed today.
 | [OPERATIONS.md](OPERATIONS.md) | A purchase is stuck pending, or a webhook never arrived. |
 | [DEPLOYMENT.md](DEPLOYMENT.md) | You are deploying, changing environment variables or rolling back. |
 | [TESTING.md](TESTING.md) | You are adding tests or running the suite. |
+| [SECURITY-LOCKOUT.md](SECURITY-LOCKOUT.md) | A customer is locked out of login, or you are changing login protection. |
 | [LOCAL-DEVELOPMENT.md](LOCAL-DEVELOPMENT.md) | You are setting the project up from scratch. |
 
 ## Decisions

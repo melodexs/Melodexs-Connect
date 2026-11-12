@@ -95,6 +95,7 @@ app = FastAPI(title="MELODEX API", docs_url=None if settings.production else "/d
 from fastapi.exceptions import RequestValidationError
 from .errors import http_error_handler, validation_error_handler, unexpected_error_handler
 from .rate_limit import allowed, init_rate_limit_table
+from . import account_lockout
 app.add_exception_handler(HTTPException, http_error_handler)
 app.add_exception_handler(RequestValidationError, validation_error_handler)
 app.add_exception_handler(Exception, unexpected_error_handler)
@@ -451,9 +452,22 @@ def login(request: Request, response: Response, body: dict):
         rate_ok, rate_message = allowed("/api/login", _rate_key(request), db=db)
         if not rate_ok:
             raise HTTPException(429, rate_message)
-        user = q(db, "SELECT * FROM users WHERE LOWER(email)=:email", {"email": str(email).strip().lower()}).mappings().first()
+        email_key = str(email).strip().lower()
+        # Account lockout sits beside the IP limit above: that one stops a
+        # single address, this one stops many addresses attacking ONE account.
+        # Checked before bcrypt so a locked account costs no password work.
+        wait = account_lockout.seconds_locked(db, email_key)
+        if wait:
+            raise HTTPException(429, account_lockout.LOCKED_MESSAGE, headers={"Retry-After": str(wait)})
+        user = q(db, "SELECT * FROM users WHERE LOWER(email)=:email", {"email": email_key}).mappings().first()
         if not user or not password_check(str(password), user["password"]):
+            # Unknown emails are counted the same way as real ones so lockout
+            # can't be used to find out which addresses have accounts.
+            locked_for = account_lockout.record_failure(db, email_key)
+            if locked_for:
+                raise HTTPException(429, account_lockout.LOCKED_MESSAGE, headers={"Retry-After": str(locked_for)})
             raise HTTPException(401, "Invalid email or password")
+        account_lockout.clear_failures(db, email_key)
         session_token = new_session(response, int(user["id"]), db=db)
     return {"success": True, "message": "Login successful", "user": public_user(user), "session_token": session_token}
 
@@ -555,7 +569,7 @@ def reset_password(body: dict):
     new_password_hash = password_hash(new_password)
     with db_session() as db:
         lock_clause = " FOR UPDATE" if engine.dialect.name == "postgresql" else ""
-        matches = q(db, "SELECT id,reset_token_expires_at FROM users WHERE reset_token_hash=:hash" + lock_clause, {"hash": hashed}).mappings().all()
+        matches = q(db, "SELECT id,email,reset_token_expires_at FROM users WHERE reset_token_hash=:hash" + lock_clause, {"hash": hashed}).mappings().all()
         if len(matches) > 1:
             raise HTTPException(400, "This password reset link is invalid or has already been used.")
         if not matches:
@@ -573,6 +587,10 @@ def reset_password(body: dict):
                 raise HTTPException(400, "This password reset link has expired. Please request a new one.")
             raise HTTPException(400, "This password reset link is invalid or has already been used.")
         _revoke_user_sessions(db, int(consumed["id"]))
+        # Proving control of the inbox is a stronger check than the password,
+        # so a reset also lifts any login lockout (and its strike history),
+        # otherwise a customer who just reset would still be locked out.
+        account_lockout.clear_all(db, user["email"])
     return {"success": True, "message": "Password reset successfully. You can now log in."}
 
 
