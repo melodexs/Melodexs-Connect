@@ -29,3 +29,40 @@ Lock length escalates by strike: **15 min, 1 hour, 24 hours** (stays at 24 hours
 
 ## Support: unlocking a customer by hand
 Ask them to use **Forgot password** (clears the lock). If that is not possible, an operator can delete that account's `acct:*` rows. Their keys are hashed, so compute the key with `account_lockout._keys(email)`.
+
+## Purchase PIN lockout
+
+A purchase PIN has four digits, so it can be guessed in at most 10,000 tries. The
+per-IP limit does not stop someone who holds a stolen login and rotates addresses,
+so the PIN has its own lockout, using the same engine as sign-in under a separate
+key family (`pin:*`) so the two counters never mix.
+
+| | |
+|---|---|
+| Trigger | 5 wrong PINs within 15 minutes |
+| Lock | PIN entry only, for 15 minutes, then 1 hour, then 24 hours for repeat lockouts |
+| While locked | the correct PIN is refused too (HTTP 429 with `Retry-After`) and nothing is debited |
+| Still works | signing in, viewing the wallet and history |
+| Cleared by | a correct PIN (the failure count), or a successful password reset (everything, strikes too) |
+
+**One gate for every path.** Five endpoints verify a PIN: `/api/purchase-pin/verify`,
+`/api/purchase-pin/change`, and the data, airtime and biller purchases. All call
+`pin_lockout.check_pin`, so guessing through any of them locks all of them. A test
+(`test_no_code_outside_the_gate_compares_a_pin_directly`) fails the build if any code
+compares a PIN without going through it.
+
+**Why failures are saved in a separate database session.** The purchase paths check the
+PIN inside a transaction holding a `SELECT ... FOR UPDATE` lock on the wallet row.
+Committing from that session would release the lock and commit half a purchase, and
+raising afterwards would roll the counter back so the lock would never trigger. A short
+second session saves the counter regardless. Verified against real PostgreSQL: while one
+connection held the wallet-row lock for 8 seconds, the counter write finished in 0.26 s
+with no blocking or deadlock.
+
+### Unlocking a customer whose PIN is locked
+
+* Easiest: they wait out the lock (the response says how long), or use **Forgot password**,
+  which clears the PIN lock immediately.
+* By hand, only on the customer's request: delete their `pin:*` rows from
+  `api_rate_limits`. The keys are hashed, so find them by recomputing the digest for
+  `user:<id>` with the app's session secret; there is no plain-text lookup by design.

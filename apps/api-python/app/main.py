@@ -96,6 +96,7 @@ from fastapi.exceptions import RequestValidationError
 from .errors import http_error_handler, validation_error_handler, unexpected_error_handler
 from .rate_limit import allowed, init_rate_limit_table
 from . import account_lockout
+from .pin_lockout import check_pin, clear_pin_lock
 app.add_exception_handler(HTTPException, http_error_handler)
 app.add_exception_handler(RequestValidationError, validation_error_handler)
 app.add_exception_handler(Exception, unexpected_error_handler)
@@ -591,6 +592,7 @@ def reset_password(body: dict):
         # so a reset also lifts any login lockout (and its strike history),
         # otherwise a customer who just reset would still be locked out.
         account_lockout.clear_all(db, user["email"])
+        clear_pin_lock(db, int(consumed["id"]))
     return {"success": True, "message": "Password reset successfully. You can now log in."}
 
 
@@ -904,7 +906,7 @@ def change_pin(request: Request, body: dict):
     with db_session() as db:
         user = q(db, "SELECT purchase_pin FROM users WHERE id=:id", {"id": user_id}).mappings().first()
         if not user or not user["purchase_pin"]: raise HTTPException(400, "Purchase PIN has not been set")
-        if not password_check(old, user["purchase_pin"]): raise HTTPException(401, "Current Purchase PIN is incorrect")
+        check_pin(user_id, old, user["purchase_pin"], wrong_message="Current Purchase PIN is incorrect")
         q(db, "UPDATE users SET purchase_pin=:pin WHERE id=:id", {"pin": password_hash(new), "id": user_id})
     return {"success": True, "message": "Purchase PIN changed successfully"}
 
@@ -914,7 +916,7 @@ def verify_pin(request: Request, body: dict):
     user_id = require_user(request); pin = validate_pin(body.get("pin"))
     with db_session() as db: user = q(db, "SELECT purchase_pin FROM users WHERE id=:id", {"id": user_id}).mappings().first()
     if not user or not user["purchase_pin"]: raise HTTPException(400, "Purchase PIN has not been set")
-    if not password_check(pin, user["purchase_pin"]): raise HTTPException(401, "Incorrect Purchase PIN")
+    check_pin(user_id, pin, user["purchase_pin"])
     return {"success": True, "message": "Purchase PIN verified"}
 
 
@@ -987,7 +989,7 @@ async def isquaredata_purchase_flow(user_id: int, body: dict, service: str, netw
         if not user: raise HTTPException(404, "User not found")
         if not user["purchase_pin"]:
             raise HTTPException(400, "Please create a Purchase PIN before buying data")
-        if not password_check(pin, user["purchase_pin"]): raise HTTPException(401, "Incorrect Purchase PIN")
+        check_pin(user_id, pin, user["purchase_pin"])
         pending_prefix = description.split(" | Category:", 1)[0]
         pending_purchase = q(db, "SELECT reference FROM transactions WHERE user_id=:uid AND type='debit' AND status='pending' AND SUBSTR(description,1,LENGTH(:prefix))=:prefix ORDER BY id DESC LIMIT 1", {"uid": user_id, "prefix": pending_prefix}).mappings().first()
         if pending_purchase:
@@ -1141,8 +1143,7 @@ async def _biller_purchase_core(user_id: int, body: dict, amount, description: s
             raise HTTPException(404, "User not found")
         if not user["purchase_pin"]:
             raise HTTPException(400, "Please create a Purchase PIN before making this purchase")
-        if not password_check(pin, user["purchase_pin"]):
-            raise HTTPException(401, "Incorrect Purchase PIN")
+        check_pin(user_id, pin, user["purchase_pin"])
         pending_purchase = q(db, "SELECT reference FROM transactions WHERE user_id=:uid AND type='debit' AND status='pending' AND SUBSTR(description,1,LENGTH(:prefix))=:prefix ORDER BY id DESC LIMIT 1", {"uid": user_id, "prefix": description}).mappings().first()
         if pending_purchase:
             return JSONResponse({"success": False, "pending": True, "message": "A matching purchase is still being confirmed. Please do not submit it again.", "reference": pending_purchase["reference"]}, status_code=202)
@@ -1529,7 +1530,7 @@ async def purchase(request: Request, body: dict, service: str):
         if not user["purchase_pin"]:
             action = "buying data" if service == "data" else "buying airtime"
             raise HTTPException(400, f"Please create a Purchase PIN before {action}")
-        if not password_check(pin, user["purchase_pin"]): raise HTTPException(401, "Incorrect Purchase PIN")
+        check_pin(user_id, pin, user["purchase_pin"])
         if service == "data":
             payload = {"service_type":"data","reference":ref(),"provider_code":selected["provider_code"],"package_code":selected["provider_package_code"],"recipient":wisesub_recipient(phone)}
             description = f"{network} {plan} data purchase for {phone}"
