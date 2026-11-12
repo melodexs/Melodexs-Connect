@@ -4,6 +4,11 @@ Notable changes, newest first. Dates are deployment dates.
 
 ## November 2026
 
+### Airtime minimum raised to 100 naira
+* **Fixed**: a 50 naira Glo airtime order was debited, rejected by WiseSub with HTTP 422, and left pending. The same amount at 100 naira succeeded on every network. The minimum is now `MIN_AIRTIME_NAIRA = 100` in `app/config.py`; below it the API refuses with a 400 before any money moves, and the airtime page shows the same limits.
+* **Guard**: `tests/test_airtime_minimum.py` fails if the API, the page and the constant ever disagree.
+* **Also added**: direct unit tests for the lockout engine and PIN gate, a test that the shared error handler keeps `Retry-After`, and runbooks for rejected airtime orders and locked-out customers.
+
 ### Purchase PIN lockout
 * **Added**: 5 wrong purchase PINs within 15 minutes lock PIN entry for the account (15 min, then 1 h, then 24 h). The correct PIN is refused while locked, nothing is debited, and signing in still works. All five PIN checks share one gate (`pin_lockout.check_pin`); a test fails the build if a PIN is ever compared without it.
 * **Why it matters**: a four-digit PIN has only 10,000 possibilities and was guarded only by the per-IP limit.
