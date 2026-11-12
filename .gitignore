@@ -29,3 +29,8 @@ melodexs-connect-tested-backup.zip
 
 # Local backup archives never belong in the repository
 *.zip
+
+# Local database backups: encrypted, but still customer data. Never commit.
+backup-out/
+*.dump
+*.dump.gpg
