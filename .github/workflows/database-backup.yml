@@ -1,0 +1,65 @@
+name: Database backup
+
+# Nightly encrypted logical backup of the production PostgreSQL database.
+#
+# Neon keeps only 6 hours of point-in-time history on this project, so anything
+# deleted or corrupted and noticed the next day is unrecoverable without this.
+#
+# The dump holds customer emails, phone numbers, password hashes and wallet
+# balances. It is encrypted with a passphrase that only the owner holds BEFORE it
+# leaves the runner, so a leaked artifact is not a leaked customer database.
+#
+# Required repository secrets (Settings > Secrets and variables > Actions):
+#   BACKUP_DATABASE_URL   read-only connection string for the production database
+#   BACKUP_PASSPHRASE     long random passphrase; keep a copy OFFLINE, without it
+#                         no backup can ever be opened
+
+on:
+  schedule:
+    - cron: "30 1 * * *"   # 01:30 UTC = 02:30 Lagos, the quietest hour
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: database-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the PostgreSQL 18 client (must be >= the server: Neon runs 18)
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-18
+
+      - name: Check the secrets exist
+        env:
+          BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          test -n "$BACKUP_DATABASE_URL" || { echo "::error::BACKUP_DATABASE_URL secret is missing"; exit 1; }
+          test -n "$BACKUP_PASSPHRASE" || { echo "::error::BACKUP_PASSPHRASE secret is missing"; exit 1; }
+          test "${#BACKUP_PASSPHRASE}" -ge 20 || { echo "::error::BACKUP_PASSPHRASE must be at least 20 characters"; exit 1; }
+
+      - name: Dump, encrypt and verify
+        env:
+          BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: bash scripts/backup-database.sh
+
+      - name: Keep the encrypted backup for 90 days
+        uses: actions/upload-artifact@v4
+        with:
+          name: melodex-db-${{ github.run_id }}
+          path: backup-out/*.gpg
+          retention-days: 90
+          if-no-files-found: error
