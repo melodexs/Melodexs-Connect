@@ -65,3 +65,16 @@ disabled, so the UI can hide the form without a special case.
 `401` unauthenticated, `403` not allowed, `409` stale price or duplicate,
 `429` rate limited, `503` capability not ready. Every error body is
 `{"success": false, "message": "..."}`.
+
+### Rate limits and lockouts
+
+A `429` can come from three places, all with the same body shape:
+
+| Cause | Message starts with | Clears when |
+|---|---|---|
+| Per-IP limit (every money and auth route) | `Too many ... attempts` | The window passes (15 minutes to an hour). |
+| Sign-in lockout (5 wrong passwords on one account) | `Too many failed sign-in attempts` | The `Retry-After` time passes, or the password is reset. |
+| Purchase PIN lockout (5 wrong PINs on one account) | `Too many incorrect Purchase PIN attempts` | The `Retry-After` time passes, or the password is reset. |
+
+Lockout responses carry a `Retry-After` header in seconds. Clients should show
+the wait instead of retrying. See [SECURITY-LOCKOUT.md](SECURITY-LOCKOUT.md).
