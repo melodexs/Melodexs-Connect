@@ -55,9 +55,9 @@
         </div>
 
         <div class="field mt-2">
-            <label for="amount">Amount (₦50 – ₦50,000)</label>
+            <label for="amount">Amount (₦100 – ₦50,000)</label>
             <div class="amount-grid" id="amountGrid" role="group" aria-label="Quick amounts"></div>
-            <input id="amount" type="number" inputmode="numeric" min="50" max="50000" step="1" placeholder="Custom amount" class="mt-2" style="width:100%;padding:13px 14px;border:1.5px solid var(--line);border-radius:12px;font-size:15px">
+            <input id="amount" type="number" inputmode="numeric" min="100" max="50000" step="1" placeholder="Custom amount" class="mt-2" style="width:100%;padding:13px 14px;border:1.5px solid var(--line);border-radius:12px;font-size:15px">
         </div>
 
         <div class="field">
@@ -269,7 +269,7 @@ async function purchaseAirtime() {
     document.getElementById("message").classList.add("hidden");
 
     if (!/^0[7-9][0-1][0-9]{8}$/.test(phone)) { showMessage("Please enter a valid Nigerian phone number.", "error"); return; }
-    if (!Number.isFinite(amount) || amount < 50 || amount > 50000) { showMessage("Airtime amount must be between ₦50 and ₦50,000.", "error"); return; }
+    if (!Number.isFinite(amount) || amount < 100 || amount > 50000) { showMessage("Airtime amount must be between ₦100 and ₦50,000.", "error"); return; }
     if (!/^\d{4}$/.test(pin)) { showMessage("Please enter your 4-digit Purchase PIN.", "error"); return; }
     if (Number(user.balance) < amount) { showMessage("Insufficient wallet balance. Top up your wallet first.", "error"); return; }
 
