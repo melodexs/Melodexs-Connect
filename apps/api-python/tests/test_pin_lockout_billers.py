@@ -68,3 +68,21 @@ def test_the_right_pin_is_refused_on_electricity_while_locked(client, isquare_en
     assert _balance(uid) == 50000
     with db_session() as db:
         assert q(db, "SELECT COUNT(*) FROM transactions WHERE user_id=:u AND type='debit'", {"u": uid}).scalar() == 0
+
+
+def test_guessing_through_electricity_locks_cable_and_education(client, isquare_enabled, monkeypatch):
+    _setup(client, monkeypatch)
+    for pin in _wrong(5):
+        client.post("/api/purchase-electricity", json={**ELECTRICITY, "pin": pin, "requestId": f"g{pin}"})
+    cable = client.post("/api/purchase-cable", json={**CABLE, "pin": "1234", "requestId": "c1"})
+    edu = client.post("/api/purchase-education", json={**EDUCATION, "pin": "1234", "requestId": "d1"})
+    assert cable.status_code == 429 and edu.status_code == 429
+
+
+def test_guessing_through_a_biller_locks_airtime_and_verify(client, isquare_enabled, monkeypatch):
+    _setup(client, monkeypatch)
+    for pin in _wrong(5):
+        client.post("/api/purchase-cable", json={**CABLE, "pin": pin, "requestId": f"k{pin}"})
+    assert client.post("/api/purchase-pin/verify", json={"pin": "1234"}).status_code == 429
+    airtime = client.post("/api/purchase-airtime", json={"network": "MTN", "phone": "08031234567", "amount": 100, "pin": "1234"})
+    assert airtime.status_code == 429
