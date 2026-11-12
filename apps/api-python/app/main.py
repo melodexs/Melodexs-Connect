@@ -26,7 +26,7 @@ from .categorization import category_sort_sql
 from .provider_registry import (eligible_provider_slugs, ensure_provider_rows, get_adapter, primary_provider, provider_enabled, resolve_fulfillment_provider)
 from .provider_isquaredata import verify_webhook_signature
 from .provider_base import PurchaseOutcome
-from .config import settings, ROOT, validate_wisesub_configuration, wisesub_recipient
+from .config import settings, ROOT, validate_wisesub_configuration, wisesub_recipient, MIN_AIRTIME_NAIRA, MAX_AIRTIME_NAIRA
 from .database import db_session, engine, init_schema, q
 from .providers import paystack, send_brevo, wise_purchase
 from . import deposit_fee
@@ -978,7 +978,7 @@ async def isquaredata_purchase_flow(user_id: int, body: dict, service: str, netw
             amount = float(body.get("amount") or 0)
         except (TypeError, ValueError):
             amount = 0
-        if not amount.is_integer() or amount < 50 or amount > 50000: raise HTTPException(400, "Airtime amount must be between \u20a650 and \u20a650,000")
+        if not amount.is_integer() or amount < MIN_AIRTIME_NAIRA or amount > MAX_AIRTIME_NAIRA: raise HTTPException(400, f"Airtime amount must be between ₦{MIN_AIRTIME_NAIRA:,} and ₦{MAX_AIRTIME_NAIRA:,}")
         amount = int(amount)
         if amount <= 0: raise HTTPException(400, "A valid airtime amount is required")
         description = f"{network} airtime purchase for {phone}"
@@ -1539,7 +1539,7 @@ async def purchase(request: Request, body: dict, service: str):
                 amount = float(body.get("amount") or 0)
             except (TypeError, ValueError):
                 amount = 0
-            if not amount.is_integer() or amount < 50 or amount > 50000: raise HTTPException(400, "Airtime amount must be between ₦50 and ₦50,000")
+            if not amount.is_integer() or amount < MIN_AIRTIME_NAIRA or amount > MAX_AIRTIME_NAIRA: raise HTTPException(400, f"Airtime amount must be between ₦{MIN_AIRTIME_NAIRA:,} and ₦{MAX_AIRTIME_NAIRA:,}")
             amount = int(amount)
             if amount <= 0: raise HTTPException(400, "A valid airtime amount is required")
             payload = {"service_type":"airtime","reference":ref(),"provider_code":{"MTN":"mtn","Airtel":"airtel","Glo":"glo","9mobile":"9mobile"}[network],"recipient":wisesub_recipient(phone),"amount":amount}; description = f"{network} airtime purchase for {phone}"
