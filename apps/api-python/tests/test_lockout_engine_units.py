@@ -55,3 +55,28 @@ def test_failures_outside_the_window_start_a_fresh_count():
         assert lo.record_failure(db, "old@example.com", now=1_000 + lo.FAIL_WINDOW + 1) == 0
         row = q(db, "SELECT request_count FROM api_rate_limits WHERE rate_key=:k", {"k": lo._keys("old@example.com")[0]}).scalar()
         assert row == 1
+
+
+def test_lock_steps_escalate_and_cap_at_the_last_step():
+    assert list(lo.LOCK_STEPS) == sorted(lo.LOCK_STEPS)
+    assert lo.LOCK_STEPS[0] == 15 * 60 and lo.LOCK_STEPS[-1] == 24 * 60 * 60
+    with db_session() as db:
+        lengths = []
+        t = 100_000
+        for _ in range(5):                    # five lockouts in a row
+            for _ in range(lo.MAX_FAILURES):
+                got = lo.record_failure(db, "esc@example.com", now=t)
+            lengths.append(got)
+            t += lengths[-1] + 1
+        assert lengths[:3] == list(lo.LOCK_STEPS)
+        assert lengths[3:] == [lo.LOCK_STEPS[-1]] * 2
+
+
+def test_strikes_are_forgotten_after_the_memory_window():
+    with db_session() as db:
+        for _ in range(lo.MAX_FAILURES):
+            lo.record_failure(db, "mem@example.com", now=1_000)
+        later = 1_000 + lo.STRIKE_MEMORY + lo.LOCK_STEPS[0] + 10
+        for _ in range(lo.MAX_FAILURES):
+            got = lo.record_failure(db, "mem@example.com", now=later)
+        assert got == lo.LOCK_STEPS[0]           # first-offence length again
