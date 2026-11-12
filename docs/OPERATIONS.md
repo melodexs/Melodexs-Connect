@@ -30,6 +30,19 @@ Background: on Nov 10 2026 a 50 naira Glo order got HTTP 422 while 100 naira
 orders worked on every network, so the app minimum is `MIN_AIRTIME_NAIRA`
 (100) in `app/config.py`.
 
+## A customer is locked out
+
+Two separate locks exist and they do not affect each other:
+
+* **Sign-in lock**: 5 wrong passwords on an account. Message `Too many failed
+  sign-in attempts`. The customer can wait for the `Retry-After` time, or use
+  Forgot password, which unlocks straight away.
+* **Purchase PIN lock**: 5 wrong PINs. Sign-in and the wallet still work; only
+  spending is paused. A password reset also clears it.
+
+Support should never share or reset anything on the customer's behalf; point
+them to Forgot password. Full design and limits: [SECURITY-LOCKOUT.md](SECURITY-LOCKOUT.md).
+
 ## Reconciling by hand
 
 The admin page (`apps/web/admin.html`) opens with a **Needs attention** strip: pending
