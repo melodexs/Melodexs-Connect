@@ -11,6 +11,7 @@ Start here. Everything below describes the system as it is deployed today.
 | [PROVIDERS.md](PROVIDERS.md) | You are adding or repairing a supplier integration. |
 | [OPERATIONS.md](OPERATIONS.md) | A purchase is stuck pending, or a webhook never arrived. |
 | [DEPLOYMENT.md](DEPLOYMENT.md) | You are deploying, changing environment variables or rolling back. |
+| [BACKUP-AND-RESTORE.md](BACKUP-AND-RESTORE.md) | You need to restore data, check the nightly backup, or rotate its passphrase. |
 | [TESTING.md](TESTING.md) | You are adding tests or running the suite. |
 | [SECURITY-LOCKOUT.md](SECURITY-LOCKOUT.md) | A customer is locked out of login, or you are changing login protection. |
 | [LOCAL-DEVELOPMENT.md](LOCAL-DEVELOPMENT.md) | You are setting the project up from scratch. |
