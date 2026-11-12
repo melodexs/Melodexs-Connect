@@ -13,6 +13,23 @@ bundle the customer actually received.
    with the same effects as the webhook.
 3. Still unknown stays pending. There are no automatic refunds.
 
+## An airtime order WiseSub rejected
+
+Symptom: a customer says airtime never arrived and the order sits `pending`
+with the note `WiseSub returned HTTP 422 without a confirmed final outcome`.
+
+1. Ask WiseSub about the order reference (`transaction_status`). A **404** means
+   they never received it, so nothing was delivered. A good order answers 200
+   with `status=delivered`.
+2. If WiseSub has no record, refund the customer: set the transaction to
+   `failed` only while it is still `pending` and credit the wallet in the same
+   statement, so it cannot apply twice.
+3. Do not retry on the customer's behalf; ask them to buy again.
+
+Background: on Nov 10 2026 a 50 naira Glo order got HTTP 422 while 100 naira
+orders worked on every network, so the app minimum is `MIN_AIRTIME_NAIRA`
+(100) in `app/config.py`.
+
 ## Reconciling by hand
 
 The admin page (`apps/web/admin.html`) opens with a **Needs attention** strip: pending
