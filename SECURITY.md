@@ -25,6 +25,11 @@ before disclosing.
 
 ## How the platform is hardened
 
+* Guessing is limited twice: per IP address, and per account. Five wrong
+  passwords lock sign-in for that account; five wrong purchase PINs lock
+  spending (15 minutes, then 1 hour, then 24 hours). Unknown emails lock the
+  same way, so lockout cannot be used to discover who has an account. See
+  [docs/SECURITY-LOCKOUT.md](docs/SECURITY-LOCKOUT.md).
 * Passwords are bcrypt hashes (cost 10); purchase PINs are stored hashed and
   required for every spend.
 * Sessions are server-side rows. The cookie is `HttpOnly`, `Secure` and
