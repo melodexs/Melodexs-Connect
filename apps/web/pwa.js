@@ -19,6 +19,54 @@
         return "desktop";
     }
 
+    // Decides what install help to show for a given browser. Pure on purpose
+    // (user agent in, advice out) so it can be tested with real user agents.
+    //
+    // Why this exists: iPhone has no install API at all, so no website can
+    // install itself with one tap. The only route is Safari > Share > Add to
+    // Home Screen. And only Safari can do it: Chrome on iPhone, and the browsers
+    // inside WhatsApp, Instagram, Facebook or TikTok cannot add a web app.
+    function installAdvice(ua, canPrompt) {
+        ua = String(ua || "");
+        const ios = /iPhone|iPad|iPod/.test(ua);
+        const android = /Android/i.test(ua);
+        const inApp = /FBAN|FBAV|FB_IAB|Instagram|WhatsApp|Line\/|Snapchat|TikTok|musical_ly|Twitter|LinkedInApp|Messenger|MicroMessenger|; wv\)/i.test(ua);
+        const iosOtherBrowser = ios && /CriOS|FxiOS|EdgiOS|OPiOS|GSA\//.test(ua);
+        if (ios) {
+            if (inApp || iosOtherBrowser) {
+                return { kind: "ios-wrong-browser", needsSafari: true, steps: [
+                    "Tap Copy link below.",
+                    "Open Safari (the blue compass icon).",
+                    "Paste the link in the address bar and go.",
+                    "Then tap the Share icon, choose Add to Home Screen, and tap Add."
+                ] };
+            }
+            return { kind: "ios-safari", needsSafari: false, steps: [
+                "Tap the Share icon (a square with an arrow) at the bottom of Safari. On iPad it is at the top right.",
+                "Scroll down and tap Add to Home Screen.",
+                "Tap Add at the top right. MELODEX now opens from your home screen."
+            ] };
+        }
+        if (android) {
+            if (canPrompt) return { kind: "android-prompt", needsSafari: false, steps: [] };
+            if (inApp) {
+                return { kind: "android-wrong-browser", needsSafari: false, steps: [
+                    "Tap Copy link below.",
+                    "Open Chrome and paste the link in the address bar.",
+                    "Tap the menu (three dots) and choose Install app or Add to Home screen."
+                ] };
+            }
+            return { kind: "android-menu", needsSafari: false, steps: [
+                "Tap the menu (three dots) at the top right of Chrome.",
+                "Tap Install app or Add to Home screen.",
+                "Tap Install."
+            ] };
+        }
+        return { kind: "desktop", needsSafari: false, steps: [
+            "Click the install icon at the right of the address bar, or open the browser menu and choose Install MELODEX."
+        ] };
+    }
+
     function wasDismissed() {
         try {
             return window.localStorage.getItem(DISMISSED_KEY) === "true";
@@ -69,10 +117,23 @@
         promptInstall: promptInstall
     };
 
+    function copyLink(button) {
+        const url = window.location.origin + "/";
+        const done = ok => { button.textContent = ok ? "Link copied" : "Copy it from the address bar"; };
+        try {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(url).then(() => done(true), () => done(false));
+                return;
+            }
+        } catch { /* fall through to the manual hint */ }
+        done(false);
+    }
+
     function showBanner(appleFallback = false) {
         if (isStandalone() || wasDismissed() || banner) {
             return;
         }
+        const advice = installAdvice(window.navigator.userAgent, !!installPrompt);
 
         banner = document.createElement("aside");
         banner.className = "melodexs-install-banner";
@@ -80,15 +141,23 @@
         banner.setAttribute("aria-label", "Install MELODEX");
 
         const message = document.createElement("p");
-        message.textContent = "Install MELODEX on your phone for faster access.";
+        message.textContent = advice.needsSafari
+            ? "To install MELODEX, open this page in Safari."
+            : "Install MELODEX on your phone for faster access.";
         banner.append(message);
 
-        if (appleFallback) {
-            const instructions = document.createElement("p");
-            instructions.textContent = "On iPhone or iPad, tap Share → Add to Home Screen.";
-            instructions.className = "melodexs-install-help";
-            banner.append(instructions);
-        } else {
+        // Numbered steps, hidden until the customer asks for them.
+        const steps = document.createElement("ol");
+        steps.className = "melodexs-install-steps";
+        steps.hidden = true;
+        advice.steps.forEach(text => {
+            const item = document.createElement("li");
+            item.textContent = text;
+            steps.append(item);
+        });
+
+        if (advice.kind === "android-prompt") {
+            // Chrome offered the real prompt: one tap installs.
             const installButton = document.createElement("button");
             installButton.type = "button";
             installButton.textContent = "Install MELODEX";
@@ -99,6 +168,28 @@
                 }
             });
             banner.append(installButton);
+        } else if (advice.steps.length) {
+            // No browser can install with one tap here (iPhone never can), so
+            // the button shows the exact steps instead of looking tappable and
+            // doing nothing.
+            if (advice.needsSafari) {
+                const copyButton = document.createElement("button");
+                copyButton.type = "button";
+                copyButton.textContent = "Copy link";
+                copyButton.addEventListener("click", () => copyLink(copyButton));
+                banner.append(copyButton);
+            }
+            const howButton = document.createElement("button");
+            howButton.type = "button";
+            howButton.className = advice.needsSafari ? "melodexs-install-secondary" : "";
+            howButton.textContent = "Show me how";
+            howButton.setAttribute("aria-expanded", "false");
+            howButton.addEventListener("click", () => {
+                steps.hidden = !steps.hidden;
+                howButton.setAttribute("aria-expanded", String(!steps.hidden));
+                howButton.textContent = steps.hidden ? "Show me how" : "Hide steps";
+            });
+            banner.append(howButton);
         }
 
         const dismissButton = document.createElement("button");
@@ -108,6 +199,7 @@
         dismissButton.setAttribute("aria-label", "Dismiss install message");
         dismissButton.addEventListener("click", dismissPermanently);
         banner.append(dismissButton);
+        banner.append(steps);
         document.body.append(banner);
     }
 
@@ -140,6 +232,18 @@
             font: 700 14px Arial, sans-serif;
             cursor: pointer;
         }
+        .melodexs-install-banner .melodexs-install-secondary {
+            background: #fff;
+            color: #0251B0;
+            box-shadow: inset 0 0 0 1.5px #0251B0;
+        }
+        .melodexs-install-banner .melodexs-install-steps {
+            flex-basis: 100%;
+            margin: 0;
+            padding: 0 0 0 20px;
+            color: #10243e;
+        }
+        .melodexs-install-banner .melodexs-install-steps li { margin: 6px 0; }
         .melodexs-install-banner .melodexs-install-dismiss {
             padding-inline: 8px;
             background: transparent;
