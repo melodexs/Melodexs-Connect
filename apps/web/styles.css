@@ -1752,6 +1752,24 @@ body.spotlight-on .spotlight { opacity: 1; }
 }
 
 .landing-cta { display: flex; gap: 14px; flex-wrap: wrap; }
+/* Android install button on the welcome page (landing-install.js). */
+.landing-install { margin-top: 14px; max-width: 460px; }
+.landing-install .btn-install {
+    display: inline-flex; align-items: center; gap: 8px;
+    min-height: 46px; padding: 12px 20px; border-radius: 12px;
+    background: rgba(255, 255, 255, .12); color: #fff; font-weight: 700;
+    border: 1.5px solid rgba(255, 255, 255, .45); cursor: pointer;
+    -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+}
+.landing-install .btn-install-copy { margin-top: 10px; min-height: 40px; padding: 8px 16px; }
+.landing-install .btn-install:hover { background: rgba(255, 255, 255, .2); }
+.landing-install .btn-install:focus-visible { outline: 3px solid #C6F432; outline-offset: 2px; }
+.landing-install .btn-install:disabled { opacity: .75; cursor: default; }
+.landing-install-steps {
+    margin: 12px 0 0; padding: 12px 14px 12px 34px; border-radius: 12px;
+    background: rgba(255, 255, 255, .1); color: #fff; font-size: 14px; line-height: 1.5;
+}
+.landing-install-steps li { margin: 4px 0; }
 
 .landing-cta .btn-primary {
     box-shadow: 0 14px 34px rgba(2, 81, 176, .55);

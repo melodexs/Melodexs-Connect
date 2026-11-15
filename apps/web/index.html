@@ -76,6 +76,13 @@
                 <a href="/register.html" class="btn btn-primary magnetic">Create a free account</a>
                 <a href="/login.html" class="btn btn-outline magnetic" style="color:#fff;border-color:rgba(255,255,255,.5);">Sign in</a>
             </div>
+            <div class="landing-install hero-pop hidden" id="landingInstall" style="--d:.5s">
+                <button type="button" class="btn btn-install" id="landingInstallButton">
+                    <span aria-hidden="true">&#128241;</span> Install the app on Android
+                </button>
+                <button type="button" class="btn btn-install btn-install-copy hidden" id="landingInstallCopy">Copy link</button>
+                <ol class="landing-install-steps hidden" id="landingInstallSteps" aria-live="polite"></ol>
+            </div>
             <div class="hero-trust hero-pop" style="--d:.52s">
                 <span><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>Paystack-secured wallet</span>
                 <span><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>Purchase PIN protection</span>
@@ -248,6 +255,7 @@
 
     <script src="/pwa.js" defer></script>
     <script src="/landing.js" defer></script>
+    <script src="/landing-install.js" defer></script>
 </body>
 
 </html>
