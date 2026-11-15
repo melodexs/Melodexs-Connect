@@ -114,7 +114,10 @@
         isStandalone: isStandalone,
         canPrompt: () => !!installPrompt,
         onAvailabilityChange: fn => { listeners.push(fn); fn(!!installPrompt); },
-        promptInstall: promptInstall
+        promptInstall: promptInstall,
+        // What to tell this browser to do; the same rules the floating banner uses.
+        advice: () => installAdvice(window.navigator.userAgent, !!installPrompt),
+        copyLink: copyLink
     };
 
     function copyLink(button) {
