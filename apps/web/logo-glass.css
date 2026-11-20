@@ -1,0 +1,85 @@
+/* MELODEX glass logo reveal.
+   Played once per page load: the logo tile sharpens out of a blur while a pane of glass
+   sweeps across it. Transform, opacity and filter only. Plain CSS first, so with scripting
+   off or "reduce motion" on the logo is simply shown sharp. */
+
+@keyframes mlx-glass-in {
+    0%   { opacity: 0; filter: blur(14px); transform: scale(1.18); }
+    55%  { opacity: 1; filter: blur(3px);  transform: scale(1.04); }
+    100% { opacity: 1; filter: blur(0);    transform: scale(1); }
+}
+@keyframes mlx-glass-sweep {
+    0%   { transform: translateX(-130%) skewX(-20deg); opacity: 0; }
+    15%  { opacity: 1; }
+    100% { transform: translateX(260%) skewX(-20deg); opacity: 0; }
+}
+
+.landing-logo .logo-mark,
+.mlx-splash-mark {
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+}
+.landing-logo .logo-mark {
+    animation: mlx-glass-in .95s cubic-bezier(.2, .7, .2, 1) both;
+}
+/* the glass pane: a soft white bar that crosses the tile once */
+.landing-logo .logo-mark::after,
+.mlx-splash-mark::after {
+    content: "";
+    position: absolute;
+    inset: -20% auto -20% 0;
+    width: 45%;
+    background: linear-gradient(100deg, rgba(255,255,255,0) 0%, rgba(255,255,255,.55) 50%, rgba(255,255,255,0) 100%);
+    pointer-events: none;
+    animation: mlx-glass-sweep 1.15s .55s ease-out both;
+}
+/* the frosted top edge that makes the tile read as glass */
+.landing-logo .logo-mark::before,
+.mlx-splash-mark::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 52% 0;
+    background: linear-gradient(180deg, rgba(255,255,255,.28), rgba(255,255,255,0));
+    border-radius: inherit;
+    pointer-events: none;
+}
+
+/* ---- In-app launch splash (only ever created inside the Android app) ---- */
+.mlx-splash {
+    position: fixed;
+    inset: 0;
+    z-index: 2147483000;
+    display: grid;
+    place-items: center;
+    background: radial-gradient(120% 90% at 50% 38%, #0a1b3d 0%, #020817 62%);
+    transition: opacity .45s ease, visibility .45s ease;
+}
+.mlx-splash.mlx-splash-out { opacity: 0; visibility: hidden; }
+.mlx-splash-inner { display: grid; justify-items: center; gap: 22px; }
+.mlx-splash-mark {
+    width: 112px; height: 112px;
+    display: grid; place-items: center;
+    border-radius: 32px;
+    background: linear-gradient(135deg, #0251B0, #01306b);
+    color: #D1FF42;
+    font: 800 60px/1 Arial, sans-serif;
+    box-shadow: 0 18px 60px rgba(2, 81, 176, .6), inset 0 0 0 1px rgba(255, 255, 255, .22);
+    animation: mlx-glass-in 1.05s cubic-bezier(.2, .7, .2, 1) both;
+}
+.mlx-splash-name {
+    color: #fff;
+    font: 800 22px/1 Arial, sans-serif;
+    letter-spacing: .32em;
+    padding-left: .32em;
+    animation: mlx-glass-in 1.05s .15s cubic-bezier(.2, .7, .2, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .landing-logo .logo-mark,
+    .mlx-splash-mark,
+    .mlx-splash-name { animation: none !important; }
+    .landing-logo .logo-mark::after,
+    .mlx-splash-mark::after { animation: none !important; opacity: 0; }
+    .mlx-splash { transition: none; }
+}
