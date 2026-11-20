@@ -1,9 +1,15 @@
 {
   "appId": "com.melodexs.connect",
-  "appName": "MELODEXS CONNECT",
+  "appName": "MELODEX",
   "webDir": "apps/web",
   "server": {
-    "url": "https://melodexs-connect.onrender.com",
-    "cleartext": false
-  }
+    "url": "https://melodex.com.ng",
+    "cleartext": false,
+    "allowNavigation": [
+      "melodex.com.ng",
+      "api.melodex.com.ng",
+      "accounts.google.com"
+    ]
+  },
+  "appendUserAgent": "MELODEXApp"
 }
