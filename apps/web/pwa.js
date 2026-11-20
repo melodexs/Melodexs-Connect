@@ -121,7 +121,9 @@
     };
 
     function copyLink(button) {
-        const url = window.location.origin + "/";
+        // Copy the page being viewed (the install page keeps its own address), not
+        // always the home page. Drop any ?query or #fragment so the link stays clean.
+        const url = window.location.origin + window.location.pathname;
         const done = ok => { button.textContent = ok ? "Link copied" : "Copy it from the address bar"; };
         try {
             if (navigator.clipboard && navigator.clipboard.writeText) {
