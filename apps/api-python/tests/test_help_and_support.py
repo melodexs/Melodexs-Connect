@@ -16,17 +16,25 @@ E164 = "+2348068347514"
 WA = "https://wa.me/2348068347514"
 
 
-def test_help_page_offers_whatsapp_call_and_email():
+def test_help_page_offers_whatsapp_and_email():
     assert WA in HELP, "WhatsApp is the fastest route and must stay"
-    assert f'href="tel:{E164}"' in HELP
     assert "mailto:okohmelody30@gmail.com" in HELP
+
+
+def test_there_is_no_call_option_anywhere():
+    """The owner decided WhatsApp is enough (Nov 2026). A tel: link or call wording
+    must not creep back into any public page."""
+    for page in sorted(WEB.glob("*.html")):
+        text = page.read_text()
+        assert 'href="tel:' not in text, f"{page.name} has a tap-to-call link"
+        assert not re.search(r"\bCall (us|0806)|\bcall us\b", text), f"{page.name} offers calling"
 
 
 def test_the_contact_number_is_consistent_everywhere():
     """A number that differs between pages sends someone's complaint nowhere."""
     for name in ("help.html", "offline.html", "privacy.html"):
         text = (WEB / name).read_text()
-        digits = set(re.findall(r"(?:wa\.me/|tel:\+)(\d{12,13})", text))
+        digits = set(re.findall(r"wa\.me/(\d{12,13})", text))
         assert digits <= {"2348068347514"}, f"{name} carries a different number: {digits}"
         assert digits, f"{name} should carry the support number"
 
@@ -64,10 +72,11 @@ def test_every_entry_point_links_to_help():
             f"{where} ({name}) should link to /help.html")
 
 
-def test_the_offline_page_still_shows_a_phone_number():
-    """No data is exactly when someone needs a number they can dial."""
+def test_the_offline_page_still_offers_a_way_to_reach_support():
+    """No data is exactly when someone needs help: WhatsApp opens the app, which
+    can send the message as soon as the phone is back online."""
     offline = (WEB / "offline.html").read_text()
-    assert f'href="tel:{E164}"' in offline
+    assert f'href="{WA}"' in offline and "WhatsApp" in offline
     assert not re.search(r"<script[^>]+src=", offline), "offline page must stay self-contained"
 
 
