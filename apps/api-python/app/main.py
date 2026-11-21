@@ -287,6 +287,11 @@ def normalize_nigeria_phone(phone: str) -> str:
 AUTO_REQUERY_STALE_MINUTES = 10
 AUTO_REQUERY_MIN_INTERVAL_SECONDS = 180
 AUTO_REQUERY_BATCH_LIMIT = 25
+# A purchase the supplier REJECTED at submit time and later reports it has NO RECORD
+# of is refunded automatically, but only after this much longer wait. Refunding cannot
+# be undone, so it gets a bigger safety margin than finalizing a confirmed delivery.
+AUTO_REFUND_MIN_AGE_MINUTES = 30
+_REJECTED_MARKER = "ISQUAREDATA rejected the purchase (HTTP 4"
 _auto_requery_last_ran = 0.0
 _auto_requery_running = False
 
@@ -298,6 +303,46 @@ def _as_datetime(value):
         return datetime.fromisoformat(str(value).replace("Z", "+00:00"))
     except (ValueError, TypeError):
         return None
+
+
+async def _refund_rejected_unrecorded_purchase(transaction, outcome, refund_cutoff) -> None:
+    """Return the money for a purchase the supplier provably never accepted.
+
+    Every one of these must hold, otherwise the row stays pending-held for an admin:
+      1. the supplier REJECTED the order when we submitted it (our own recorded note,
+         a 4xx answer; never a timeout, 5xx, 401/403/429 or a bare 404);
+      2. the supplier now says it has NO RECORD of the reference (its own 404 body,
+         not a network failure);
+      3. no supplier reference was ever stored for it;
+      4. it is at least AUTO_REFUND_MIN_AGE_MINUTES old;
+      5. it is still pending at the moment of the refund (one atomic step), so a
+         webhook or an admin reconcile arriving first always wins.
+    """
+    if not getattr(outcome, "not_found", False):
+        return
+    if transaction["provider_reference"]:
+        return
+    description = str(transaction["description"] or "")
+    if _REJECTED_MARKER not in description:
+        return
+    created = _as_datetime(transaction["created_at"])
+    if created is None or created > refund_cutoff:
+        return
+    base = description.split(" | Pending ISQUAREDATA confirmation")[0]
+    note = (base + " | Refunded automatically: ISQUAREDATA rejected the order and confirmed "
+            "it has no record of it")
+    with db_session() as db:
+        if engine.dialect.name != "sqlite":
+            q(db, "SELECT pg_advisory_xact_lock(712034, 3)")
+        flipped = q(db, "UPDATE transactions SET status='failed', description=:description "
+                        "WHERE id=:id AND status='pending' AND type='debit' AND provider='isquaredata' "
+                        "AND provider_reference IS NULL",
+                    {"description": note, "id": transaction["id"]})
+        if flipped.rowcount == 1:
+            q(db, "UPDATE users SET balance=balance+:amount WHERE id=:id",
+              {"amount": transaction["amount"], "id": transaction["user_id"]})
+            logger.warning("Auto-refunded rejected ISQUAREDATA purchase %s (tx %s, N%s): supplier has no record",
+                           transaction["reference"], transaction["id"], transaction["amount"])
 
 
 async def _auto_requery_stale_purchases() -> None:
@@ -315,15 +360,17 @@ async def _auto_requery_stale_purchases() -> None:
             return
         cutoff = datetime.now() - timedelta(minutes=AUTO_REQUERY_STALE_MINUTES)
         with db_session() as db:
-            rows = q(db, "SELECT id, reference, provider_reference, description, created_at FROM transactions "
+            rows = q(db, "SELECT id, user_id, amount, reference, provider_reference, description, created_at FROM transactions "
                          "WHERE type='debit' AND provider='isquaredata' AND status='pending' "
                          "ORDER BY id ASC LIMIT :limit", {"limit": AUTO_REQUERY_BATCH_LIMIT}).mappings().all()
         stale = [row for row in rows
                  if (dt := _as_datetime(row["created_at"])) is not None and dt <= cutoff]
+        refund_cutoff = datetime.now() - timedelta(minutes=AUTO_REFUND_MIN_AGE_MINUTES)
         for transaction in stale:
             reference = transaction["provider_reference"] or transaction["reference"]
             outcome = await adapter.transaction_status(reference)
             if not (outcome.recognized and outcome.status == "successful"):
+                await _refund_rejected_unrecorded_purchase(transaction, outcome, refund_cutoff)
                 continue
             with db_session() as db:
                 done = q(db, "UPDATE transactions SET status='successful', provider_reference=:pref, "
