@@ -60,6 +60,11 @@ class StatusResult:
     recognized: bool
     status: str | None = None
     message: str = ""
+    # True ONLY when the supplier itself answered "no such transaction" (HTTP 404
+    # with its own "Not found" body). A network failure, timeout, 5xx or any other
+    # unrecognised reply leaves this False, so "the supplier has no record" can never
+    # be confused with "we could not reach the supplier".
+    not_found: bool = False
 
 
 @dataclass(frozen=True)

@@ -365,6 +365,18 @@ class IsquareDataAdapter(ProviderAdapter):
         except httpx.HTTPError as exc:
             return StatusResult(recognized=False,
                                 message=f"ISQUAREDATA status request failed: {type(exc).__name__}")
+        if response.status_code == 404:
+            # Only the supplier's own "Not found." body counts as "no record of this
+            # reference". A 404 from a proxy or an error page must stay uncertain.
+            try:
+                detail = response.json().get("detail")
+            except (ValueError, AttributeError):
+                detail = None
+            if isinstance(detail, str) and detail.strip().lower().rstrip(".") == "not found":
+                return StatusResult(recognized=False, not_found=True,
+                                    message="ISQUAREDATA has no record of this reference")
+            return StatusResult(recognized=False,
+                                message="ISQUAREDATA status returned HTTP 404 without its not-found body")
         if response.status_code != 200:
             return StatusResult(recognized=False,
                                 message=f"ISQUAREDATA status returned HTTP {response.status_code}")
