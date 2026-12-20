@@ -34,3 +34,10 @@ melodexs-connect-tested-backup.zip
 backup-out/
 *.dump
 *.dump.gpg
+
+# Android signing keys must never be committed
+*.jks
+*.keystore
+keystore.properties
+*.apk
+*.aab

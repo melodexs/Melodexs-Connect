@@ -7,8 +7,9 @@ android {
         applicationId "com.melodexs.connect"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        // Android only lets an app update to a HIGHER versionCode, so CI raises it on every build.
+        versionCode Integer.parseInt(System.getenv("MELODEX_VERSION_CODE") ?: "1")
+        versionName(System.getenv("MELODEX_VERSION_NAME") ?: "1.0")
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -16,10 +17,32 @@ android {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // Release signing. The key is NEVER in the repo: CI (or a local shell) supplies it through
+    // environment variables. Without them the release build is simply left unsigned, which a
+    // phone refuses to install, so a forgotten key can never ship by accident.
+    def signingKeystore = System.getenv("MELODEX_KEYSTORE_FILE")
+    boolean signingReady = (signingKeystore != null) && file(signingKeystore).exists() &&
+            (System.getenv("MELODEX_KEYSTORE_PASSWORD") != null) && (System.getenv("MELODEX_KEY_ALIAS") != null) &&
+            (System.getenv("MELODEX_KEY_PASSWORD") != null)
+    signingConfigs {
+        if (signingReady) {
+            release {
+                storeFile file(signingKeystore)
+                storePassword System.getenv("MELODEX_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("MELODEX_KEY_ALIAS")
+                keyPassword System.getenv("MELODEX_KEY_PASSWORD")
+            }
+        }
+    }
     buildTypes {
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            if (signingReady) {
+                signingConfig signingConfigs.release
+            } else {
+                logger.warn("MELODEX: no signing key supplied, the release APK will be UNSIGNED and cannot be installed.")
+            }
         }
     }
 }
