@@ -30,8 +30,14 @@ else:
         pool_size=5,
         max_overflow=5,
         pool_timeout=10,
+        # prepare_threshold=None turns off psycopg's automatic server-side
+        # prepared statements. Transaction-mode poolers (Supabase, PgBouncer)
+        # hand each statement to a different backend, so a prepared statement
+        # created on one connection is "not found" on the next. Disabling it
+        # is harmless on direct Neon connections.
         connect_args={"keepalives": 1, "keepalives_idle": 30,
-                      "keepalives_interval": 10, "keepalives_count": 5},
+                      "keepalives_interval": 10, "keepalives_count": 5,
+                      "prepare_threshold": None},
     )
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 
