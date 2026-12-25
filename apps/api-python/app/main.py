@@ -345,6 +345,99 @@ async def _refund_rejected_unrecorded_purchase(transaction, outcome, refund_cuto
                            transaction["reference"], transaction["id"], transaction["amount"])
 
 
+# WiseSub error codes that mean "refused BEFORE anything was charged or sent".
+# Source: WiseSub's published error-code table. GATEWAY_ERROR is deliberately NOT here:
+# a payment-gateway fault can happen after money moved, so it is never auto-refunded.
+WISESUB_REFUSED_BEFORE_CHARGE = frozenset({
+    "INSUFFICIENT_FUNDS", "INVALID_PACKAGE", "MISSING_PACKAGE", "MISSING_AMOUNT",
+    "VALIDATION_ERROR", "INVALID_ENVIRONMENT",
+})
+_WISESUB_CODE_RE = re.compile(r"\[wisesub_code=([A-Z_]+)\]")
+WISESUB_REFUND_MIN_AGE_MINUTES = 30
+_wise_sweep_last_ran = 0.0
+_wise_sweep_running = False
+
+
+def _wisesub_refusal_code(status_code, body) -> str | None:
+    """The error code from a WiseSub 4xx answer, or None when it cannot be read safely."""
+    if not isinstance(status_code, int) or not 400 <= status_code < 500:
+        return None
+    error = body.get("error") if isinstance(body, dict) else None
+    code = error.get("code") if isinstance(error, dict) else None
+    code = str(code or "").strip().upper()
+    return code if re.fullmatch(r"[A-Z_]{3,40}", code) else None
+
+
+async def _refund_refused_wisesub_purchase(transaction, refund_cutoff) -> bool:
+    """Return the money for a WiseSub order WiseSub provably refused before charging.
+
+    Every one of these must hold, otherwise the row stays pending-held for an admin:
+      1. our own note records a refusal code from the safe list (never GATEWAY_ERROR,
+         5xx, a timeout, or no code at all);
+      2. no WiseSub reference was ever stored for it;
+      3. WiseSub's own status call, asked right now, does NOT say successful or pending
+         (an unreadable or failed lookup keeps the order held);
+      4. it is at least WISESUB_REFUND_MIN_AGE_MINUTES old;
+      5. it is still pending at the moment of the refund (one atomic step), so a late
+         confirmation or an admin reconcile arriving first always wins.
+    """
+    if transaction["provider_reference"]:
+        return False
+    description = str(transaction["description"] or "")
+    match = _WISESUB_CODE_RE.search(description)
+    if not match or match.group(1) not in WISESUB_REFUSED_BEFORE_CHARGE:
+        return False
+    created = _as_datetime(transaction["created_at"])
+    if created is None or created > refund_cutoff:
+        return False
+    adapter = get_adapter("wisesub")
+    if adapter is None or not adapter.is_configured():
+        return False
+    outcome = await adapter.transaction_status(transaction["reference"])
+    if outcome.recognized and outcome.status in ("successful", "pending"):
+        return False  # WiseSub knows this order and it may have been delivered
+    code = match.group(1)
+    base = description.split(" | Pending WiseSub confirmation")[0]
+    note = base + f" | Refunded automatically: WiseSub refused the order before charging ({code})"
+    with db_session() as db:
+        if engine.dialect.name != "sqlite":
+            q(db, "SELECT pg_advisory_xact_lock(712034, 4)")
+        flipped = q(db, "UPDATE transactions SET status='failed', description=:description "
+                        "WHERE id=:id AND status='pending' AND type='debit' AND provider='wisesub' "
+                        "AND provider_reference IS NULL",
+                    {"description": note, "id": transaction["id"]})
+        if flipped.rowcount == 1:
+            q(db, "UPDATE users SET balance=balance+:amount WHERE id=:id",
+              {"amount": transaction["amount"], "id": transaction["user_id"]})
+            logger.warning("Auto-refunded refused WiseSub purchase %s (tx %s, N%s, %s)",
+                           transaction["reference"], transaction["id"], transaction["amount"], code)
+            return True
+    return False
+
+
+async def _auto_refund_refused_wisesub_purchases() -> None:
+    """Sweep stale pending WiseSub orders that WiseSub provably refused (see above)."""
+    global _wise_sweep_last_ran, _wise_sweep_running
+    if _wise_sweep_running:
+        return
+    if time.time() - _wise_sweep_last_ran < AUTO_REQUERY_MIN_INTERVAL_SECONDS:
+        return
+    _wise_sweep_running = True
+    _wise_sweep_last_ran = time.time()
+    try:
+        refund_cutoff = datetime.now() - timedelta(minutes=WISESUB_REFUND_MIN_AGE_MINUTES)
+        with db_session() as db:
+            rows = q(db, "SELECT id, user_id, amount, reference, provider_reference, description, created_at FROM transactions "
+                         "WHERE type='debit' AND provider='wisesub' AND status='pending' "
+                         "ORDER BY id ASC LIMIT :limit", {"limit": AUTO_REQUERY_BATCH_LIMIT}).mappings().all()
+        for transaction in rows:
+            await _refund_refused_wisesub_purchase(transaction, refund_cutoff)
+    except Exception:
+        logger.exception("WiseSub refused-order sweep failed")
+    finally:
+        _wise_sweep_running = False
+
+
 async def _auto_requery_stale_purchases() -> None:
     """Self-heal stale pending ISQUAREDATA purchases (webhook missed)."""
     global _auto_requery_last_ran, _auto_requery_running
@@ -398,6 +491,7 @@ async def status(background_tasks: BackgroundTasks):
     except Exception:
         logger.warning("status database warm-up failed", exc_info=False)
     background_tasks.add_task(_auto_requery_stale_purchases)
+    background_tasks.add_task(_auto_refund_refused_wisesub_purchases)
     return {"success": True, "message": "MELODEX API is running"}
 
 
@@ -1617,7 +1711,9 @@ async def purchase(request: Request, body: dict, service: str):
         add_pending_purchase_note(reference, user_id, f"WiseSub returned HTTP {provider_response.status_code}; outcome requires reconciliation")
         return JSONResponse({"success": False, "pending": True, "message": "We could not immediately confirm your purchase. Please do not retry this purchase.", "reference": reference}, status_code=202)
     if provider_response.status_code >= 400 or provider_data.get("success") is not True:
-        add_pending_purchase_note(reference, user_id, f"WiseSub returned HTTP {provider_response.status_code} without a confirmed final outcome")
+        refusal = _wisesub_refusal_code(provider_response.status_code, provider_data)
+        code_note = f" [wisesub_code={refusal}]" if refusal else ""
+        add_pending_purchase_note(reference, user_id, f"WiseSub returned HTTP {provider_response.status_code} without a confirmed final outcome{code_note}")
         return JSONResponse({"success": False, "pending": True, "message": "The provider did not confirm the final purchase outcome. Your wallet debit is held while an administrator checks the status. Please do not retry.", "reference": reference}, status_code=202)
     provider_reference = (provider_data.get("data") or {}).get("reference")
     if not provider_reference:
