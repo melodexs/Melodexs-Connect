@@ -329,8 +329,16 @@ async def _refund_rejected_unrecorded_purchase(transaction, outcome, refund_cuto
     if created is None or created > refund_cutoff:
         return
     base = description.split(" | Pending ISQUAREDATA confirmation")[0]
+    # Keep the supplier's own stated reason (added after the fixed rejected-marker) so the
+    # refunded order still explains WHY it was refused.
+    reason = ""
+    reason_start = description.find(" [reason: ", description.find(_REJECTED_MARKER))
+    if reason_start != -1:
+        reason_end = description.find("]", reason_start)
+        if reason_end != -1:
+            reason = description[reason_start:reason_end + 1]
     note = (base + " | Refunded automatically: ISQUAREDATA rejected the order and confirmed "
-            "it has no record of it")
+            "it has no record of it" + reason)
     with db_session() as db:
         if engine.dialect.name != "sqlite":
             q(db, "SELECT pg_advisory_xact_lock(712034, 3)")
