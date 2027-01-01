@@ -174,6 +174,28 @@ def _parse_validity(name: str) -> str | None:
     return None
 
 
+def _rejection_reason(response) -> str:
+    """ISQUAREDATA's own stated reason for a 4xx refusal, as a short safe suffix.
+
+    Only ever appended AFTER the fixed "rejected the purchase (HTTP 4xx)" prefix that the
+    refund guard matches on, so it cannot change any refund decision. Customer-facing text
+    never includes it (it lives in the internal transaction note only). Control characters
+    and pipes are removed so it cannot forge the note's "|" separated markers.
+    """
+    try:
+        body = response.json()
+    except Exception:
+        return ""
+    parts: list[str] = []
+    if isinstance(body, dict):
+        for key, value in list(body.items())[:4]:
+            if isinstance(value, (list, tuple)):
+                value = "; ".join(str(v) for v in value[:2])
+            parts.append(f"{str(key)[:20]}: {str(value)[:120]}")
+    text = re.sub(r"[\x00-\x1f|]+", " ", " / ".join(parts)).strip()
+    return f" [reason: {text[:220]}]" if text else ""
+
+
 class IsquareDataAdapter(ProviderAdapter):
     slug = "isquaredata"
     display_name = "ISQUAREDATA"
@@ -290,7 +312,8 @@ class IsquareDataAdapter(ProviderAdapter):
             # error; refunds are NOT documented, so this stays UNCERTAIN and
             # is resolved through the status requery / gated reconciliation.
             return PurchaseResult(outcome=PurchaseOutcome.UNCERTAIN,
-                                  message=f"ISQUAREDATA rejected the purchase (HTTP {response.status_code})")
+                                  message=f"ISQUAREDATA rejected the purchase (HTTP {response.status_code})"
+                                          + _rejection_reason(response))
         # The API documents NO response body for data purchases and states
         # the TRUE status arrives via webhook/requery: never SUCCESSFUL here.
         return PurchaseResult(outcome=PurchaseOutcome.PENDING,
